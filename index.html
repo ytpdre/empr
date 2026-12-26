@@ -591,7 +591,11 @@ function emprCaptureBind(root){
   root.traverse(o => {
     if(!o) return;
     if(o.isBone || o.type === 'Bone' || o.isObject3D){
-      if(!map.has(o.name)) map.set(o.name, {p:o.position.clone(), q:o.quaternion.clone()});
+      if(!map.has(o.name)){
+        const bp = o.parent;
+        const isRoot = !bp || !(bp.isBone || bp.type === 'Bone');
+        map.set(o.name, {p:o.position.clone(), q:o.quaternion.clone(), r:isRoot});
+      }
     }
   });
   return map;
@@ -628,9 +632,9 @@ function emprAlignClip(clip, bind, fps){
       const dx = v[0], dy = v[1], dz = v[2];
       const nv = new Float32Array(v.length);
       for(let i = 0; i < n; i++){
-        nv[3*i]   = b.p.x + (v[3*i]   - dx);
-        nv[3*i+1] = b.p.y + (v[3*i+1] - dy);
-        nv[3*i+2] = b.p.z + (v[3*i+2] - dz);
+        nv[3*i]   = b.p.x + (b.r ? (v[3*i]   - dx) : 0);
+        nv[3*i+1] = b.p.y + (b.r ? (v[3*i+1] - dy) : 0);
+        nv[3*i+2] = b.p.z + (b.r ? (v[3*i+2] - dz) : 0);
       }
       const tm = emprTimes(tr.times, n, fps); if(tm.fixed) retimed++; dur = Math.max(dur, tm.dur);
       out.push(new THREE.VectorKeyframeTrack(tr.name, tm.times, nv));
