@@ -1,0 +1,136 @@
+{
+  "site": "TLRD · UE5EA 七模型 v6",
+  "tag": "ue5ea-models-all7-textured-v6-20261222",
+  "generated": "2026-12-26",
+  "release_github": "https://github.com/ytpdre/usmap-dump/releases/tag/ue5ea-models-all7-textured-v6-20261222",
+  "release_atomgit": "https://atomgit.com/aztcd/motion/releases/tag/ue5ea-models-all7-textured-v6-20261222",
+  "mirrors": [
+    "https://github.fxxk.dedyn.io/",
+    "https://gh.jsdelivr.fyi/",
+    "https://gh-proxy.com/"
+  ],
+  "items": [
+    {
+      "key": "HARUNA",
+      "title": "春菜 HARUNA",
+      "file": "HARUNA.glb",
+      "bytes": 9705452,
+      "sha256": "aedb4b7eee21bf633a792636154a280eedc56b46184dc0161a62e01d25dbcb10",
+      "note": "裤袜/鞋绿色 · 躯干肤色",
+      "urls": [
+        "https://atomgit.com/aztcd/motion/releases/download/ue5ea-models-all7-textured-v6-20261222/",
+        "https://github.fxxk.dedyn.io/https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/HARUNA.glb",
+        "https://gh.jsdelivr.fyi/https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/HARUNA.glb",
+        "https://gh-proxy.com/https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/HARUNA.glb",
+        "https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/HARUNA.glb"
+      ]
+    },
+    {
+      "key": "MOMO",
+      "title": "桃 MOMO",
+      "file": "MOMO.glb",
+      "bytes": 10571740,
+      "sha256": "e1189bdf06906d4d8b7cdbd6d05db6df2b48af539ecbbfc198f3557cdb405b32",
+      "note": "手部拆分肤色 · 腿肤色 · 粉发",
+      "urls": [
+        "https://atomgit.com/aztcd/motion/releases/download/ue5ea-models-all7-textured-v6-20261222/",
+        "https://github.fxxk.dedyn.io/https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/MOMO.glb",
+        "https://gh.jsdelivr.fyi/https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/MOMO.glb",
+        "https://gh-proxy.com/https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/MOMO.glb",
+        "https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/MOMO.glb"
+      ]
+    },
+    {
+      "key": "YUI",
+      "title": "唯 YUI",
+      "file": "YUI.glb",
+      "bytes": 8581936,
+      "sha256": "3b665a7611861577b13fa381866a7de833bfa8bfd94d89240a2ba390e4c56e46",
+      "note": "白小腿袜 · 深红嘴 · 肤色躯干",
+      "urls": [
+        "https://atomgit.com/aztcd/motion/releases/download/ue5ea-models-all7-textured-v6-20261222/",
+        "https://github.fxxk.dedyn.io/https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/YUI.glb",
+        "https://gh.jsdelivr.fyi/https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/YUI.glb",
+        "https://gh-proxy.com/https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/YUI.glb",
+        "https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/YUI.glb"
+      ]
+    },
+    {
+      "key": "MIKAN",
+      "title": "蜜柑 MIKAN",
+      "file": "MIKAN.glb",
+      "bytes": 22327788,
+      "sha256": "3880279f66aa87ec3f30f3b51ec9e3da0a8275491531f1f751e6a33cf44835dd",
+      "note": "金发统一 · 发饰金色",
+      "urls": [
+        "https://atomgit.com/aztcd/motion/releases/download/ue5ea-models-all7-textured-v6-20261222/",
+        "https://github.fxxk.dedyn.io/https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/MIKAN.glb",
+        "https://gh.jsdelivr.fyi/https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/MIKAN.glb",
+        "https://gh-proxy.com/https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/MIKAN.glb",
+        "https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/MIKAN.glb"
+      ]
+    },
+    {
+      "key": "YAMI",
+      "title": "夜美 YAMI",
+      "file": "YAMI.glb",
+      "bytes": 6120816,
+      "sha256": "e08edec522491320af347a5ba20cd74ad5f43861fdafb52cd4f77da3a5757c5e",
+      "note": "深色战斗服纯 PBR · 皮肤复原",
+      "urls": [
+        "https://atomgit.com/aztcd/motion/releases/download/ue5ea-models-all7-textured-v6-20261222/",
+        "https://github.fxxk.dedyn.io/https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/YAMI.glb",
+        "https://gh.jsdelivr.fyi/https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/YAMI.glb",
+        "https://gh-proxy.com/https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/YAMI.glb",
+        "https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/YAMI.glb"
+      ]
+    },
+    {
+      "key": "TIA",
+      "title": "缇雅 TIA",
+      "file": "TIA.glb",
+      "bytes": 11990676,
+      "sha256": "45758f0cf8b6d86cc812541d6eac1f03f48d0620b0c33ccb79b6934ef8e08e34",
+      "note": "官方 UV + 2048 原图 · 零重涂",
+      "urls": [
+        "https://atomgit.com/aztcd/motion/releases/download/ue5ea-models-all7-textured-v6-20261222/",
+        "https://github.fxxk.dedyn.io/https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/TIA.glb",
+        "https://gh.jsdelivr.fyi/https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/TIA.glb",
+        "https://gh-proxy.com/https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/TIA.glb",
+        "https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/TIA.glb"
+      ]
+    },
+    {
+      "key": "LAPIN",
+      "title": "拉宾 LAPIN（车辆）",
+      "file": "LAPIN.glb",
+      "bytes": 9220532,
+      "sha256": "46cb3d384f6adac1c20c347036b1b5f9b2908178464ee2ade26c9baf9e3ea575",
+      "note": "车辆 · 13 贴图 28 材质",
+      "urls": [
+        "https://atomgit.com/aztcd/motion/releases/download/ue5ea-models-all7-textured-v6-20261222/",
+        "https://github.fxxk.dedyn.io/https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/LAPIN.glb",
+        "https://gh.jsdelivr.fyi/https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/LAPIN.glb",
+        "https://gh-proxy.com/https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/LAPIN.glb",
+        "https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/LAPIN.glb"
+      ]
+    }
+  ],
+  "previews": [
+    "ALL_compare.png",
+    "HARUNA_back.png",
+    "HARUNA_front.png",
+    "LAPIN_front.png",
+    "MIKAN_back.png",
+    "MIKAN_front.png",
+    "MOMO_back.png",
+    "MOMO_front.png",
+    "TIA_back.png",
+    "TIA_front.png",
+    "YAMI_back.png",
+    "YAMI_front.png",
+    "YUI_back.png",
+    "YUI_front.png"
+  ],
+  "total_bytes": 78518940
+}
