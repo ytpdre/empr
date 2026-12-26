@@ -83,7 +83,54 @@ tools/animfix.py            离线修复工具：任意 mesh+anim GLB → 修好
 2. `emprAlignClip(clip, bind)`：按上面的公式改写 `position` 与 `quaternion` 轨道。
 3. 再交给 `AnimationMixer.play()`，状态栏提示已按绑定姿态重对齐的轨道数。
 
-快源逻辑与旧站一致：`packs.json` 给出容器 URL 与每个文件的 `off/len`，按 Range 请求 `gh-proxy.com` → `github.fxxk.dedyn.io` → `gh.jsdelivr.fyi`，校验 206、字节数与 glTF 魔数，全源失败回落 Pages 直连。Three.js 走 unpkg。
+快源逻辑：`packs.json` 给出容器 URL 与每个文件的 `off/len`，先按 Range 请求 **AtomGit 镜像分片**（见下节，需油猴桥或 CORS 可用），失败再对 `github.fxxk.dedyn.io` / `gh.jsdelivr.fyi` **双源竞速**，`gh-proxy.com` 作后备，全部失败才回落 Pages 直连。每一段都校验 206、字节数与长度，任何错误页都不会进 GLTFLoader。Three.js 走 unpkg。
+
+## 加速方案（AtomGit 镜像 + 油猴桥）
+
+GitHub Release 直连与三个 CDN 代理在本机实测都很慢：
+
+| 通道 | 4MB Range 实测 | 说明 |
+| --- | --- | --- |
+| GitHub Release 直连 | 超时 / 约 64 KB/s | 302 到 release-assets，基本不可用 |
+| `gh-proxy.com` | 超时 | 不稳定 |
+| `github.fxxk.dedyn.io` | 206，约 235 KB/s | 可用 |
+| `gh.jsdelivr.fyi` | 206，约 257 KB/s | 可用 |
+| **AtomGit 分片直链** | **206，8MB / 1.23s ≈ 6.8 MB/s** | 快约 27 倍，但**无 `Access-Control-Allow-Origin`** |
+
+AtomGit 直链快但缺 CORS，浏览器 `fetch` 会被拦，因此加一层用户脚本桥：
+
+1. 安装 [empr-bridge.user.js](./empr-bridge.user.js)（Tampermonkey / Userscripts 均可）。
+2. 脚本用 `GM_xmlhttpRequest` + `@connect atomgit.com`、`@connect file-cdn.gitcode.com` 发起带 `Range` 的请求，暴露 `window.__emprBridge.fetchRange(url, start, end)`，并校验长度。
+3. 页面启动时 `loadMirror()` 读 `atomgit.json`；检测到桥就把 AtomGit 排在源首位，没装脚本则整条链路与原来完全一致，只在 HUD 提示可选安装。
+
+### 镜像分片
+
+`usmap-glb.bin`（1004.7 MB）按 200 MB 不跨包切分，上传到 AtomGit `aztcd/motion` 的 Release tag **empr**：
+
+| 资产 | 大小 |
+| --- | --- |
+| `usmap-glb.part000` … `part004` | 各 209,715,200 B |
+| `usmap-glb.part005` | 4,921,448 B |
+
+`atomgit.json` 是索引（`base`、`total`、`chunks[].off/size`），前端按全局偏移自动跨分片拼接，单次请求仍只取目标模型那几十 KB～十几 MB。
+
+重建镜像：在 Actions 里跑 **Mirror to AtomGit**（`workflow_dispatch`），可选 `chunk_mb`（默认 200）与 `verify_only`。流程为下载容器 → 切片 + 索引 → `tools/atomgit_upload.py` 上传 → 提交 `atomgit.json` → 校验远端尺寸。需要仓库 secret `ATOMGIT_TOKEN`。
+
+> 注意：workflow 内部用 `GITHUB_TOKEN` 提交 `atomgit.json` 不会触发其它 workflow（GitHub 防递归），提交后需手动 **Deploy Pages** 或推一次普通 commit。
+
+### AtomGit 镜像站
+
+`pages/empr/` 同步了一份站点文件（`index.html`、`manifest.json`、`packs.json`、`atomgit.json`、`empr-bridge.user.js`）。在 AtomGit 仓库设置里开启 Pages 并把目录指向 `pages/empr`，即可得到 `https://<用户名>.atomgit.net/motion/...` 的国内镜像站；桥脚本的 `@match` 已覆盖 `*.atomgit.net`。
+
+## 实测（线上无头浏览器，1280×800）
+
+| 场景 | 首模型取流 | 说明 |
+| --- | --- | --- |
+| 未装脚本（代理） | 2,875,980 B / 6,889 ms ≈ 0.42 MB/s | 走 `github.fxxk.dedyn.io` |
+| 装脚本（AtomGit 桥） | 2,875,980 B / 575 ms ≈ 5.0 MB/s | 走 `atomgit+bridge`，快约 12 倍 |
+| 装脚本 · 大模型 | 18,503,416 B / 1,791 ms ≈ 10.3 MB/s | 跨分片读取正常 |
+
+动画修复在两种链路下都生效（`134 条骨骼轨道已按绑定姿态重新对齐（TX+RX）`，`tracks n=134 d=14.4`）。控制台仅剩 `texmap.json` 404（外置贴图索引缺失，与加速无关）。
 
 ### 离线修复工具
 
