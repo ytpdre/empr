@@ -266,12 +266,13 @@ async function viaBridge(bridge, url, size) {
   return out.buffer;
 }
 
-async function viaFetch(url, onProgress, cache) {
+async function viaFetch(url, onProgress, cache, stallMs) {
   const ctrl = new AbortController();
+  const SM = stallMs || STALL_MS;
   let stall = 0;
   const arm = () => {
     clearTimeout(stall);
-    stall = setTimeout(() => ctrl.abort(new Error('停滞 ' + Math.round(STALL_MS / 1000) + 's 无数据')), STALL_MS);
+    stall = setTimeout(() => ctrl.abort(new Error('停滞 ' + Math.round(SM / 1000) + 's 无数据')), SM);
   };
   const hard = setTimeout(() => ctrl.abort(new Error('总时长超时')), HARD_MS);
   try {
@@ -411,39 +412,27 @@ async function show(item, card) {
   }
 }
 
+const INLINE_DOC = {"site":"TLRD · UE5EA 七模型 v6","tag":"ue5ea-models-all7-textured-v6-20261222","generated":"2026-12-26","release_github":"https://github.com/ytpdre/usmap-dump/releases/tag/ue5ea-models-all7-textured-v6-20261222","release_atomgit":"https://atomgit.com/aztcd/motion/releases/tag/ue5ea-models-all7-textured-v6-20261222","mirrors":["https://github.fxxk.dedyn.io/","https://gh.jsdelivr.fyi/","https://gh-proxy.com/"],"items":[{"key":"HARUNA","title":"春菜 HARUNA","file":"HARUNA.glb","bytes":9705452,"sha256":"aedb4b7eee21bf633a792636154a280eedc56b46184dc0161a62e01d25dbcb10","note":"裤袜/鞋绿色 · 躯干肤色","urls":["https://atomgit.com/aztcd/motion/releases/download/ue5ea-models-all7-textured-v6-20261222/","https://github.fxxk.dedyn.io/https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/HARUNA.glb","https://gh.jsdelivr.fyi/https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/HARUNA.glb","https://gh-proxy.com/https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/HARUNA.glb","https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/HARUNA.glb"]},{"key":"MOMO","title":"桃 MOMO","file":"MOMO.glb","bytes":10571740,"sha256":"e1189bdf06906d4d8b7cdbd6d05db6df2b48af539ecbbfc198f3557cdb405b32","note":"手部拆分肤色 · 腿肤色 · 粉发","urls":["https://atomgit.com/aztcd/motion/releases/download/ue5ea-models-all7-textured-v6-20261222/","https://github.fxxk.dedyn.io/https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/MOMO.glb","https://gh.jsdelivr.fyi/https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/MOMO.glb","https://gh-proxy.com/https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/MOMO.glb","https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/MOMO.glb"]},{"key":"YUI","title":"唯 YUI","file":"YUI.glb","bytes":8581936,"sha256":"3b665a7611861577b13fa381866a7de833bfa8bfd94d89240a2ba390e4c56e46","note":"白小腿袜 · 深红嘴 · 肤色躯干","urls":["https://atomgit.com/aztcd/motion/releases/download/ue5ea-models-all7-textured-v6-20261222/","https://github.fxxk.dedyn.io/https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/YUI.glb","https://gh.jsdelivr.fyi/https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/YUI.glb","https://gh-proxy.com/https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/YUI.glb","https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/YUI.glb"]},{"key":"MIKAN","title":"蜜柑 MIKAN","file":"MIKAN.glb","bytes":22327788,"sha256":"3880279f66aa87ec3f30f3b51ec9e3da0a8275491531f1f751e6a33cf44835dd","note":"金发统一 · 发饰金色","urls":["https://atomgit.com/aztcd/motion/releases/download/ue5ea-models-all7-textured-v6-20261222/","https://github.fxxk.dedyn.io/https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/MIKAN.glb","https://gh.jsdelivr.fyi/https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/MIKAN.glb","https://gh-proxy.com/https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/MIKAN.glb","https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/MIKAN.glb"]},{"key":"YAMI","title":"夜美 YAMI","file":"YAMI.glb","bytes":6120816,"sha256":"e08edec522491320af347a5ba20cd74ad5f43861fdafb52cd4f77da3a5757c5e","note":"深色战斗服纯 PBR · 皮肤复原","urls":["https://atomgit.com/aztcd/motion/releases/download/ue5ea-models-all7-textured-v6-20261222/","https://github.fxxk.dedyn.io/https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/YAMI.glb","https://gh.jsdelivr.fyi/https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/YAMI.glb","https://gh-proxy.com/https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/YAMI.glb","https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/YAMI.glb"]},{"key":"TIA","title":"缇雅 TIA","file":"TIA.glb","bytes":11990676,"sha256":"45758f0cf8b6d86cc812541d6eac1f03f48d0620b0c33ccb79b6934ef8e08e34","note":"官方 UV + 2048 原图 · 零重涂","urls":["https://atomgit.com/aztcd/motion/releases/download/ue5ea-models-all7-textured-v6-20261222/","https://github.fxxk.dedyn.io/https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/TIA.glb","https://gh.jsdelivr.fyi/https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/TIA.glb","https://gh-proxy.com/https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/TIA.glb","https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/TIA.glb"]},{"key":"LAPIN","title":"拉宾 LAPIN（车辆）","file":"LAPIN.glb","bytes":9220532,"sha256":"46cb3d384f6adac1c20c347036b1b5f9b2908178464ee2ade26c9baf9e3ea575","note":"车辆 · 13 贴图 28 材质","urls":["https://atomgit.com/aztcd/motion/releases/download/ue5ea-models-all7-textured-v6-20261222/","https://github.fxxk.dedyn.io/https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/LAPIN.glb","https://gh.jsdelivr.fyi/https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/LAPIN.glb","https://gh-proxy.com/https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/LAPIN.glb","https://github.com/ytpdre/usmap-dump/releases/download/ue5ea-models-all7-textured-v6-20261222/LAPIN.glb"]}],"previews":["ALL_compare.png","HARUNA_back.png","HARUNA_front.png","LAPIN_front.png","MIKAN_back.png","MIKAN_front.png","MOMO_back.png","MOMO_front.png","TIA_back.png","TIA_front.png","YAMI_back.png","YAMI_front.png","YUI_back.png","YUI_front.png"],"total_bytes":78518940};
+
 async function loadDoc() {
   let lastErr = null;
-  for (let a = 0; a < 3; a++) {
+  for (let a = 0; a < 2; a++) {
     try {
-      hudEl.textContent = a ? `清单重试 ${a}/2…` : '读取清单 tlrd.json…';
       const buf = await withTimeout(
-        viaFetch('tlrd.json?v=' + Date.now(), null, 'no-store'),
-        15000, '清单请求');
+        viaFetch('tlrd.json?v=' + Date.now(), null, 'no-store', 5000),
+        20000, '清单请求');
       return JSON.parse(new TextDecoder('utf-8').decode(buf));
     } catch (e) {
       lastErr = e;
-      log('✗ 清单 ' + String((e && e.message) || e).slice(0, 60));
-      await new Promise((r) => setTimeout(r, 800 * (a + 1)));
+      log('✗ 清单 ' + String((e && e.message) || e).slice(0, 40));
+      await new Promise((r) => setTimeout(r, 600 * (a + 1)));
     }
   }
   throw lastErr || new Error('清单读取失败');
 }
 
-async function boot() {
-  resize(); tick();
-  let doc;
-  try {
-    doc = await loadDoc();
-  } catch (e) {
-    hudEl.textContent = 'tlrd.json 读取失败：' + ((e && e.message) || e) + '\n点此重试';
-    hudEl.style.cursor = 'pointer';
-    hudEl.onclick = () => location.reload();
-    return;
-  }
-  hudEl.textContent = `清单 ${doc.items.length} 项 · 合计 ${mb(doc.total_bytes)}\nrelease: ${doc.tag}`;
-  const bs = document.getElementById('bridge-state');
-  bs.textContent = window.__tlrdBridge ? '（桥已就绪）' : '（桥未安装，走浏览器直取）';
-
+function renderList(doc) {
+  listEl.textContent = '';
   doc.items.forEach((item) => {
     const card = document.createElement('div');
     card.className = 'card';
@@ -460,12 +449,54 @@ async function boot() {
     card.onclick = () => { if (isNarrow()) setNav(false); show(item, card); };
     listEl.append(card);
   });
+}
 
+function docHud(doc, note) {
+  hudEl.textContent = `清单 ${doc.items.length} 项 · 合计 ${mb(doc.total_bytes)}\nrelease: ${doc.tag}` + (note || '');
+}
+
+function showFirst(doc) {
   const want = new URLSearchParams(location.search).get('m');
   const first = want ? doc.items.find((i) => i.key.toLowerCase() === want.toLowerCase()) : null;
   const target = first || doc.items[0];
-  const card = listEl.children[doc.items.indexOf(target)];
+  if (!target) return;
+  const card = listEl.children[doc.items.indexOf(target)] || null;
   show(target, card);
+}
+
+const docSig = (d) => d.items.map((i) => i.key + ':' + i.bytes).join('|');
+
+async function boot() {
+  resize(); tick();
+  const bs = document.getElementById('bridge-state');
+  if (bs) bs.textContent = window.__tlrdBridge ? '（桥已就绪）' : '（桥未安装，走浏览器直取）';
+
+  // 先渲染内置清单：零等待出列表与首模型，避免清单请求抖动造成长时间空白
+  const local = (INLINE_DOC && INLINE_DOC.items && INLINE_DOC.items.length) ? INLINE_DOC : null;
+  if (local) {
+    renderList(local);
+    docHud(local, ' · 内置清单');
+    showFirst(local);
+  } else {
+    hudEl.textContent = '读取清单 tlrd.json…';
+  }
+
+  // 后台校准线上清单：一致只更新文案，不一致重建列表（不打断当前模型）
+  loadDoc().then((doc) => {
+    if (!local) { renderList(doc); docHud(doc, ''); showFirst(doc); return; }
+    if (docSig(doc) === docSig(local)) { docHud(doc, ''); return; }
+    log('· 线上清单与内置不一致，已重建列表');
+    renderList(doc);
+    docHud(doc, '');
+  }).catch((e) => {
+    if (!local) {
+      hudEl.textContent = 'tlrd.json 读取失败：' + ((e && e.message) || e) + '\n点此重试';
+      hudEl.style.cursor = 'pointer';
+      hudEl.onclick = () => location.reload();
+    } else {
+      log('· 清单校准失败，继续用内置清单');
+    }
+  });
 }
 
 boot();
