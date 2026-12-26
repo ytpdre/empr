@@ -413,47 +413,76 @@ function emprCaptureBind(root){
   });
   return map;
 }
-function emprAlignClip(clip, bind){
-  if(!clip) return {clip, fixed:0, skipped:0};
-  if(!bind || !bind.size) return {clip, fixed:0, skipped:0};
+// 时间轴重建：PSA→GLB 的采样时间全部写成同一值（如全为 1.0），
+// 导致 clip.duration 塌缩为 1 且关键帧无递增，动画采样恒取一端。
+// 这里按帧序号与帧率重建单调时间轴。
+function emprTimes(times, k, fps){
+  const f = (fps && fps > 1) ? fps : 30;
+  let mono = k > 1;
+  for(let i = 1; i < k && mono; i++){ if(!(times[i] > times[i-1])) mono = false; }
+  if(mono && times[k-1] > 0.0001) return {times, fixed:false, dur:times[k-1]};
+  const out = new Float32Array(k);
+  for(let i = 0; i < k; i++) out[i] = i / f;
+  return {times: out, fixed:true, dur: (k - 1) / f};
+}
+
+function emprAlignClip(clip, bind, fps){
+  if(!clip || !bind || !bind.size) return {clip, fixed:0, skipped:0};
   const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), q0i = new THREE.Quaternion();
-  const out = []; let fixed = 0, skipped = 0;
+  const out = []; let fixed = 0, skipped = 0, retimed = 0; let dur = 0;
   for(const tr of clip.tracks){
     const dot = tr.name.lastIndexOf('.');
     const nm = dot > 0 ? tr.name.slice(0, dot) : tr.name;
     const prop = dot > 0 ? tr.name.slice(dot + 1) : '';
     const b = bind.get(nm);
-    if(!b || (prop !== 'position' && prop !== 'quaternion')){ out.push(tr); skipped++; continue; }
+    if(!b || (prop !== 'position' && prop !== 'quaternion') || !tr.values || !tr.values.length){
+      out.push(tr); skipped++; continue;
+    }
     const v = tr.values;
     if(prop === 'position'){
       const n = Math.floor(v.length / 3);
-      if(n < 2 || !b.p){ out.push(tr); skipped++; continue; }
-      const outv = new Float32Array(v.length);
+      if(n < 1 || !b.p){ out.push(tr); skipped++; continue; }
       const dx = v[0], dy = v[1], dz = v[2];
+      const nv = new Float32Array(v.length);
       for(let i = 0; i < n; i++){
-        outv[3*i]   = b.p.x + (v[3*i]   - dx);
-        outv[3*i+1] = b.p.y + (v[3*i+1] - dy);
-        outv[3*i+2] = b.p.z + (v[3*i+2] - dz);
+        nv[3*i]   = b.p.x + (v[3*i]   - dx);
+        nv[3*i+1] = b.p.y + (v[3*i+1] - dy);
+        nv[3*i+2] = b.p.z + (v[3*i+2] - dz);
       }
-      out.push(new THREE.VectorKeyframeTrack(tr.name, tr.times, outv));
+      const tm = emprTimes(tr.times, n, fps); if(tm.fixed) retimed++; dur = Math.max(dur, tm.dur);
+      out.push(new THREE.VectorKeyframeTrack(tr.name, tm.times, nv));
       fixed++;
     }else{
       const n = Math.floor(v.length / 4);
-      if(n < 2 || !b.q){ out.push(tr); skipped++; continue; }
-      const outv = new Float32Array(v.length);
-      q0i.set(v[0], v[1], v[2], v[3]).invert();
+      if(n < 1 || !b.q){ out.push(tr); skipped++; continue; }
+      q0i.set(v[0], v[1], v[2], v[3]).normalize().invert();
+      const nv = new Float32Array(v.length);
       for(let i = 0; i < n; i++){
-        qa.set(v[4*i], v[4*i+1], v[4*i+2], v[4*i+3]);
+        qa.set(v[4*i], v[4*i+1], v[4*i+2], v[4*i+3]).normalize();
         qb.copy(q0i).multiply(qa);
-        qa.copy(b.q).multiply(qb);
-        outv[4*i] = qa.x; outv[4*i+1] = qa.y; outv[4*i+2] = qa.z; outv[4*i+3] = qa.w;
+        qa.copy(b.q).multiply(qb).normalize();
+        nv[4*i] = qa.x; nv[4*i+1] = qa.y; nv[4*i+2] = qa.z; nv[4*i+3] = qa.w;
       }
-      out.push(new THREE.QuaternionKeyframeTrack(tr.name, tr.times, outv));
+      const tq = emprTimes(tr.times, n, fps); if(tq.fixed) retimed++; dur = Math.max(dur, tq.dur);
+      out.push(new THREE.QuaternionKeyframeTrack(tr.name, tq.times, nv));
       fixed++;
     }
   }
-  return { clip: new THREE.AnimationClip((clip.name || 'clip') + '·empr', clip.duration, out), fixed, skipped };
+  return {clip: new THREE.AnimationClip((clip.name || 'clip') + '.empr', dur > 0 ? dur : clip.duration, out), fixed, skipped, retimed, dur};
 }
+
+// 暴露给自测脚本（不影响正常使用）
+window.__empr = { get model(){return model;}, get mixer(){return mixer;}, get bind(){return bindPose;},
+  align: emprAlignClip, capture: emprCaptureBind, clip: () => currentClip, sel: () => curMesh,
+  ready: () => !!model,
+  bbox: () => { if(!model) return null; model.updateMatrixWorld(true);
+    const b = new THREE.Box3().setFromObject(model); const s = b.getSize(new THREE.Vector3());
+    return {x:+s.x.toFixed(2), y:+s.y.toFixed(2), z:+s.z.toFixed(2)}; },
+  seek: t => { if(!mixer) return -1; const sp = mixer.timeScale; mixer.timeScale = 1; mixer.setTime(t); mixer.timeScale = sp; model.updateMatrixWorld(true); return mixer.time; },
+  bindings: () => { if(!mixer) return null; return (mixer._bindings||[]).map(b => ({ p: b.path, node: !!b.node, tn: b.targetNode ? 1 : 0 })).slice(0,4); },
+  nbind: () => { if(!mixer) return null; const bs = mixer._bindings||[]; return { total: bs.length, withNode: bs.filter(b=>b.node).length, act: mixer._actions.length, ts: mixer.timeScale, t: mixer.time }; },
+  raw: () => { const a = currentClip; if(!a) return null; const c = a.getClip(); const tr = c.tracks[0]; return { name: tr.name, times:[tr.times[0], tr.times[tr.times.length-1]], v0: Array.from(tr.values.slice(0,4)).map(x=>+x.toFixed(3)), vN: Array.from(tr.values.slice(-4)).map(x=>+x.toFixed(3)) }; },
+  tracks: () => { const a = currentClip; if(!a) return null; const c = a.getClip ? a.getClip() : a; const tr = c.tracks || []; return {n:tr.length, d:+(c.duration||0).toFixed(3), ts: tr.slice(0,2).map(t=>({n:t.name, k:t.times.length}))}; } };
 
 async function applyAnim(rel){
   if(!rel || !model) return;
