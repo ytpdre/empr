@@ -227,6 +227,20 @@ function tick() {
 
 /* ---------------- 取流：桥 → 镜像 → 直链 ---------------- */
 const CHUNK = 4 * 1024 * 1024;
+const STALL_MS = 12000;      // 单源连续无新字节即判停滞并换源
+const HARD_MS = 150000;      // 单源总时长上限
+const RETRY = 1;             // 非超时类失败（如 429）的重试次数
+const failScore = new Map(); // 源失败计数，用于后续按稳定性排序
+
+function withTimeout(p, ms, what) {
+  return new Promise((res, rej) => {
+    const t = setTimeout(() => rej(new Error(`${what} 超时 ${Math.round(ms / 1000)}s`)), ms);
+    Promise.resolve(p).then(
+      (v) => { clearTimeout(t); res(v); },
+      (e) => { clearTimeout(t); rej(e); }
+    );
+  });
+}
 
 async function viaBridge(bridge, url, size) {
   const total = Math.max(1, Math.ceil(size / CHUNK));
@@ -237,10 +251,11 @@ async function viaBridge(bridge, url, size) {
       const i = next++;
       if (i >= total) return;
       const s = i * CHUNK, e = Math.min(size - 1, s + CHUNK - 1);
-      const buf = await bridge.getRange(url, s, e);
+      const buf = await withTimeout(bridge.getRange(url, s, e), 45000, '桥分段');
       parts[i] = new Uint8Array(buf);
       done++;
       barEl.style.width = Math.min(100, (done / total) * 100) + '%';
+      srcEl.textContent = `桥下载 ${mb(done * CHUNK > size ? size : done * CHUNK)} / ${mb(size)}`;
     }
   };
   await Promise.all(Array.from({ length: Math.min(4, total) }, worker));
@@ -250,10 +265,43 @@ async function viaBridge(bridge, url, size) {
   return out.buffer;
 }
 
-async function viaFetch(url) {
-  const r = await fetch(url, { cache: 'force-cache' });
-  if (!r.ok) throw new Error('HTTP ' + r.status);
-  return await r.arrayBuffer();
+async function viaFetch(url, onProgress, cache) {
+  const ctrl = new AbortController();
+  let stall = 0;
+  const arm = () => {
+    clearTimeout(stall);
+    stall = setTimeout(() => ctrl.abort(new Error('停滞 ' + Math.round(STALL_MS / 1000) + 's 无数据')), STALL_MS);
+  };
+  const hard = setTimeout(() => ctrl.abort(new Error('总时长超时')), HARD_MS);
+  try {
+    arm();
+    const r = await fetch(url, { cache: cache || 'force-cache', signal: ctrl.signal });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    if (!r.body || !r.body.getReader) {
+      arm();
+      return await r.arrayBuffer();
+    }
+    const reader = r.body.getReader();
+    const hlen = parseInt(r.headers.get('content-length') || '0', 10) || 0;
+    const chunks = [];
+    let got = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      got += value.byteLength;
+      arm();
+      if (onProgress) onProgress(got, hlen);
+    }
+    if (!got) throw new Error('空响应');
+    const out = new Uint8Array(got);
+    let off = 0;
+    for (const c of chunks) { out.set(c, off); off += c.byteLength; }
+    return out.buffer;
+  } finally {
+    clearTimeout(stall);
+    clearTimeout(hard);
+  }
 }
 
 async function getGLB(item) {
@@ -262,26 +310,56 @@ async function getGLB(item) {
   const order = item.urls.map((u, i) => ({ u, i }));
   if (!hasBridge) {
     const corsSafe = (u) => !/atomgit\.com|github\.com/.test(host(u));
-    order.sort((a, b) => ((corsSafe(b.u) ? 1 : 0) - (corsSafe(a.u) ? 1 : 0)) || (a.i - b.i));
+    // 镜像稳定性偏好：实测 github.fxxk.dedyn.io 易 429，排在其它镜像之后
+    const MIRROR_PREF = ['gh.jsdelivr.fyi', 'gh-proxy.com', 'github.fxxk.dedyn.io'];
+    const pref = (u) => {
+      const k = MIRROR_PREF.findIndex((d) => host(u).indexOf(d) >= 0);
+      return k < 0 ? MIRROR_PREF.length : k;
+    };
+    order.sort((a, b) =>
+      ((corsSafe(b.u) ? 1 : 0) - (corsSafe(a.u) ? 1 : 0)) ||
+      ((failScore.get(host(a.u)) || 0) - (failScore.get(host(b.u)) || 0)) ||
+      (pref(a.u) - pref(b.u)) ||
+      (a.i - b.i));
   }
   let lastErr = null;
-  for (const { u, i } of order) {
-    const t0 = performance.now();
-    try {
-      barEl.style.width = '0%';
-      const buf = bridge && bridge.getRange
-        ? await viaBridge(bridge, u, item.bytes)
-        : await viaFetch(u);
-      if (buf.byteLength !== item.bytes) throw new Error('长度不符 ' + buf.byteLength + '/' + item.bytes);
-      const dt = ((performance.now() - t0) / 1000).toFixed(2);
-      const mode = bridge && bridge.getRange ? '桥' : '浏览器';
-      log(`✓ ${mode} ${host(u)} ${mb(item.bytes)} ${dt}s`);
-      srcEl.textContent = `${host(u)} · ${dt}s`;
-      return buf;
-    } catch (e) {
-      lastErr = e;
-      log(`✗ ${host(u)} ${String(e.message || e).slice(0, 60)}`);
+  for (let k = 0; k < order.length; k++) {
+    const u = order[k].u;
+    const h = host(u);
+    const tries = hasBridge ? 1 : 1 + RETRY;
+    for (let attempt = 0; attempt < tries; attempt++) {
+      const t0 = performance.now();
+      try {
+        barEl.style.width = '0%';
+        srcEl.textContent = '连接 ' + h;
+        const buf = bridge && bridge.getRange
+          ? await viaBridge(bridge, u, item.bytes)
+          : await viaFetch(u, (got, total) => {
+              const tt = total || item.bytes;
+              barEl.style.width = Math.min(100, (got / tt) * 100) + '%';
+              srcEl.textContent = `下载中 ${mb(got)} / ${mb(tt)} · ${h}`;
+            });
+        if (buf.byteLength !== item.bytes) throw new Error('长度不符 ' + buf.byteLength + '/' + item.bytes);
+        const dt = ((performance.now() - t0) / 1000).toFixed(2);
+        const mode = bridge && bridge.getRange ? '桥' : '浏览器';
+        log(`✓ ${mode} ${h} ${mb(item.bytes)} ${dt}s`);
+        srcEl.textContent = `${h} · ${dt}s`;
+        failScore.set(h, 0);
+        return buf;
+      } catch (e) {
+        const msg = String((e && e.message) || e).slice(0, 60);
+        lastErr = e;
+        if (attempt + 1 < tries && !/超时|停滞/.test(msg)) {
+          log(`· ${h} ${msg} · 重试`);
+          await new Promise((r) => setTimeout(r, 900));
+          continue;
+        }
+        failScore.set(h, (failScore.get(h) || 0) + 1);
+        log(`✗ ${h} ${msg}`);
+        break;
+      }
     }
+    if (k + 1 < order.length) srcEl.textContent = '换源 ' + host(order[k + 1].u);
   }
   throw lastErr || new Error('全部源失败');
 }
@@ -320,18 +398,45 @@ async function show(item, card) {
     log(`◆ ${item.title} 尺寸 ${size.x.toFixed(2)}×${size.y.toFixed(2)}×${size.z.toFixed(2)}`);
     controls.target.set(0, 0.95, 0);
   } catch (e) {
-    log('加载失败：' + (e.message || e));
-    srcEl.textContent = '失败';
+    const msg = String((e && e.message) || e).slice(0, 80);
+    log('加载失败：' + msg);
+    srcEl.textContent = '失败 · 点列表项重试';
+    barEl.style.width = '0%';
+    if (!current && !item.__auto) {
+      item.__auto = true;
+      log('· 2s 后自动重试一次');
+      setTimeout(() => { show(item, card); }, 2000);
+    }
   }
+}
+
+async function loadDoc() {
+  let lastErr = null;
+  for (let a = 0; a < 3; a++) {
+    try {
+      hudEl.textContent = a ? `清单重试 ${a}/2…` : '读取清单 tlrd.json…';
+      const buf = await withTimeout(
+        viaFetch('tlrd.json?v=' + Date.now(), null, 'no-store'),
+        15000, '清单请求');
+      return JSON.parse(new TextDecoder('utf-8').decode(buf));
+    } catch (e) {
+      lastErr = e;
+      log('✗ 清单 ' + String((e && e.message) || e).slice(0, 60));
+      await new Promise((r) => setTimeout(r, 800 * (a + 1)));
+    }
+  }
+  throw lastErr || new Error('清单读取失败');
 }
 
 async function boot() {
   resize(); tick();
   let doc;
   try {
-    doc = await (await fetch('tlrd.json', { cache: 'no-store' })).json();
+    doc = await loadDoc();
   } catch (e) {
-    hudEl.textContent = 'tlrd.json 读取失败：' + e.message;
+    hudEl.textContent = 'tlrd.json 读取失败：' + ((e && e.message) || e) + '\n点此重试';
+    hudEl.style.cursor = 'pointer';
+    hudEl.onclick = () => location.reload();
     return;
   }
   hudEl.textContent = `清单 ${doc.items.length} 项 · 合计 ${mb(doc.total_bytes)}\nrelease: ${doc.tag}`;
