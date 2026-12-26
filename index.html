@@ -110,6 +110,7 @@
       <div class="ttl" id="hTitle">—</div>
       <div class="meta" id="hMeta"></div>
       <div class="warn" id="hWarn"></div>
+      <div id="hMir" style="font:12px/1.5 ui-monospace,Menlo,monospace;color:#7fb6ff;margin-top:6px"></div>
     </div>
     <div id="bar">
       <select id="selAnim"><option value="">— 无动画 —</option></select>
@@ -185,7 +186,7 @@ let MF = null;
 let curMesh = null;
 
 async function boot(){
-  const [r] = await Promise.all([fetch('manifest.json', {cache:'no-store'}), loadPacks()]);
+  const [r] = await Promise.all([fetch('manifest.json', {cache:'no-store'}), loadPacks(), loadMirror()]);
   MF = await r.json();
   baseUrl = MF.glb_prefix ? String(MF.glb_prefix).replace(/^\/+|\/+$/g, '') + '/' : '';
   $('#stat').textContent =
@@ -202,6 +203,7 @@ async function boot(){
   const want = q.get('m');
   const first = (want && MF.meshes.find(m => m.out === want)) || MF.meshes[0];
   if(first) selectMesh(first);
+  paintMirror();
   animate();
 }
 function MATCH_SIZE(n){ return n ? `(${n})` : ''; }
@@ -303,6 +305,17 @@ const FALLBACK_SOURCES = [
   'https://gh.jsdelivr.fyi/'
 ];
 let PACKS = null;
+let MIRROR = null;      // AtomGit 分片镜像索引（atomgit.json）
+const SRC_STATS = [];   // 每个源的实际取流记录，供自检 / 调试
+
+function bridge(){
+  const b = (typeof window !== 'undefined') ? window.__emprBridge : null;
+  return (b && b.supports && typeof b.fetchRange === 'function') ? b : null;
+}
+function logSrc(src, bytes, ms, ok){
+  SRC_STATS.push({src, bytes, ms: Math.round(ms), ok, dup: false});
+  if(SRC_STATS.length > 200) SRC_STATS.shift();
+}
 
 async function loadPacks(){
   try{
@@ -311,6 +324,28 @@ async function loadPacks(){
     const p = await r.json();
     if(p && p.asset && p.files) PACKS = p;
   }catch(e){ PACKS = null; }
+}
+
+async function loadMirror(){
+  try{
+    const r = await fetch('atomgit.json', {cache:'no-store'});
+    if(!r.ok){ MIRROR = null; return; }
+    const m = await r.json();
+    MIRROR = (m && m.base && Array.isArray(m.chunks) && m.chunks.length && m.total) ? m : null;
+  }catch(e){ MIRROR = null; }
+}
+
+function paintMirror(){
+  const el = $('#hMir');
+  if(!el) return;
+  const BR = bridge();
+  if(!MIRROR){ el.textContent = ''; return; }
+  if(BR){
+    el.textContent = `加速源：AtomGit 镜像 · ${MIRROR.chunks.length} 分片 · ${mbstr(MIRROR.total)}（油猴桥 v${BR.version || '?'}）`;
+  }else{
+    el.innerHTML = '加速源：GitHub 代理 · 可选 <a href="empr-bridge.user.js" target="_blank" '
+      + 'style="color:#7fb6ff;text-decoration:underline">安装油猴脚本</a> 启用 AtomGit 镜像直连';
+  }
 }
 
 function packFor(rel){
@@ -324,44 +359,132 @@ function pctStr(got, total){
   return total ? `${mbstr(got)}/${mbstr(total)} ${Math.round(got / total * 100)}%` : '';
 }
 
-async function fetchPacked(rec, label){
-  const srcs = (PACKS.sources && PACKS.sources.length) ? PACKS.sources : FALLBACK_SOURCES;
+/* ---- AtomGit 镜像：按全局偏移跨分片取流（桥可用时走 GM_xmlhttpRequest 绕过 CORS） ---- */
+async function readAtomGit(off, len, label){
+  const end = off + len - 1;
+  const jobs = [];
+  for(const c of MIRROR.chunks){
+    const ce = c.off + c.size - 1;
+    if(ce < off || c.off > end) continue;
+    jobs.push({c, s: Math.max(off, c.off), e: Math.min(end, ce)});
+  }
+  if(!jobs.length) throw new Error('镜像无覆盖分片');
+  const BR = bridge();
+  const out = new Uint8Array(len);
+  let got = 0, tick = 0;
+  for(const j of jobs){
+    const url = MIRROR.base + j.c.name;
+    const rel = j.s - j.c.off;
+    const relEnd = rel + (j.e - j.s);
+    let ab = null;
+    if(BR){
+      ab = await BR.fetchRange(url, rel, relEnd, 120000);
+    }else{
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), 120000);
+      try{
+        const r = await fetch(url, {headers:{Range: `bytes=${rel}-${relEnd}`}, signal: ctl.signal});
+        if(r.status !== 206 && !r.ok) throw new Error('HTTP ' + r.status);
+        ab = await r.arrayBuffer();
+      }finally{ clearTimeout(timer); }
+    }
+    const u8 = new Uint8Array(ab);
+    const want = j.e - j.s + 1;
+    if(u8.byteLength !== want) throw new Error(`镜像分片长度不符 ${u8.byteLength}/${want}`);
+    out.set(u8, got); got += u8.byteLength;
+    const now = performance.now();
+    if(now - tick > 200){ tick = now; setLoad(`${label} ${pctStr(got, len)}`); }
+  }
+  if(got !== len) throw new Error(`镜像总长不符 ${got}/${len}`);
+  return out.buffer;
+}
+
+/* ---- GitHub Release 单容器 + CDN 代理 Range ---- */
+async function readProxy(prefix, rec, label){
   const range = `bytes=${rec.off}-${rec.off + rec.len - 1}`;
-  let lastErr = null;
-  for(const s of srcs){
-    const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), 90000);
-    try{
-      const r = await fetch(s + PACKS.asset, {headers:{Range: range}, signal: ctl.signal});
-      if(r.status !== 206 && !r.ok) throw new Error('HTTP ' + r.status);
-      const buf = new Uint8Array(rec.len);
-      let got = 0, tick = 0;
-      if(r.body && r.body.getReader){
-        const rd = r.body.getReader();
-        for(;;){
-          const {done, value} = await rd.read();
-          if(done) break;
-          if(!value || !value.length) continue;
-          if(value.length > buf.length - got) throw new Error('响应超出预期长度');
-          buf.set(value, got); got += value.length;
-          const now = performance.now();
-          if(now - tick > 200){ tick = now; setLoad(`${label} ${pctStr(got, rec.len)}`); }
-        }
-      }else{
-        const ab = await r.arrayBuffer();
-        if(ab.byteLength > buf.length) throw new Error('响应超出预期长度');
-        buf.set(new Uint8Array(ab), 0); got = ab.byteLength;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 90000);
+  try{
+    const r = await fetch(prefix + PACKS.asset, {headers:{Range: range}, signal: ctl.signal});
+    if(r.status !== 206 && !r.ok) throw new Error('HTTP ' + r.status);
+    const buf = new Uint8Array(rec.len);
+    let got = 0, tick = 0;
+    if(r.body && r.body.getReader){
+      const rd = r.body.getReader();
+      for(;;){
+        const {done, value} = await rd.read();
+        if(done) break;
+        if(!value || !value.length) continue;
+        if(value.length > buf.length - got) throw new Error('响应超出预期长度');
+        buf.set(value, got); got += value.length;
+        const now = performance.now();
+        if(now - tick > 200){ tick = now; setLoad(`${label} ${pctStr(got, rec.len)}`); }
       }
-      if(got !== rec.len) throw new Error(`长度不符 ${got}/${rec.len}`);
-      clearTimeout(timer);
-      return buf.buffer;
+    }else{
+      const ab = await r.arrayBuffer();
+      if(ab.byteLength > buf.length) throw new Error('响应超出预期长度');
+      buf.set(new Uint8Array(ab), 0); got = ab.byteLength;
+    }
+    if(got !== rec.len) throw new Error(`长度不符 ${got}/${rec.len}`);
+    return buf.buffer;
+  }finally{ clearTimeout(timer); }
+}
+
+/* 多源竞速：先到先用，其余丢弃；全失败才抛错 */
+function raceSrcs(list, rec, label){
+  return new Promise((resolve, reject) => {
+    let pending = list.length, done = false;
+    const errs = [];
+    for(const c of list){
+      const t0 = performance.now();
+      Promise.resolve()
+        .then(() => c.run())
+        .then(buf => {
+          const ms = performance.now() - t0;
+          logSrc(c.name, rec.len, ms, true);
+          if(done) return;
+          done = true;
+          resolve(buf);
+        })
+        .catch(e => {
+          logSrc(c.name, rec.len, performance.now() - t0, false);
+          errs.push(`${c.name}:${(e && e.message) || e}`);
+          if(--pending === 0 && !done){
+            done = true;
+            reject(new Error(errs.join(' | ')));
+          }
+        });
+    }
+  });
+}
+
+async function fetchPacked(rec, label){
+  const srcs = (PACKS && PACKS.sources && PACKS.sources.length) ? PACKS.sources : FALLBACK_SOURCES;
+  const useMirror = !!MIRROR;
+
+  // 1) AtomGit 镜像优先（桥或 CORS 可用），失败再降级代理
+  if(useMirror){
+    const t0 = performance.now();
+    try{
+      const buf = await readAtomGit(rec.off, rec.len, label);
+      logSrc(bridge() ? 'atomgit+bridge' : 'atomgit', rec.len, performance.now() - t0, true);
+      return buf;
     }catch(e){
-      clearTimeout(timer);
-      lastErr = e;
-      console.warn('[pack] 快源失败', s, e && e.message);
+      logSrc(bridge() ? 'atomgit+bridge' : 'atomgit', rec.len, performance.now() - t0, false);
+      console.warn('[src] AtomGit 镜像失败，降级代理', e && e.message);
     }
   }
-  throw lastErr || new Error('全部快源失败');
+
+  // 2) 代理竞速（最多两个并行，其余为后备）
+  const head = srcs.slice(0, 2).map(s => ({name: s, run: () => readProxy(s, rec, label)}));
+  const tail = srcs.slice(2).map(s => ({name: s, run: () => readProxy(s, rec, label)}));
+  try{
+    return await raceSrcs(head, rec, label);
+  }catch(e){
+    console.warn('[src] 前两个代理失败，继续后备源', e && e.message);
+  }
+  if(tail.length) return raceSrcs(tail, rec, label);
+  throw new Error('全部快源失败');
 }
 
 function parseGLB(buf){
@@ -484,7 +607,11 @@ window.__empr = { get model(){return model;}, get mixer(){return mixer;}, get bi
   bindings: () => { if(!mixer) return null; return (mixer._bindings||[]).map(b => ({ p: b.path, node: !!b.node, tn: b.targetNode ? 1 : 0 })).slice(0,4); },
   nbind: () => { if(!mixer) return null; const bs = mixer._bindings||[]; return { total: bs.length, withNode: bs.filter(b=>b.node).length, act: mixer._actions.length, ts: mixer.timeScale, t: mixer.time }; },
   raw: () => { const a = currentClip; if(!a) return null; const c = a.getClip(); const tr = c.tracks[0]; return { name: tr.name, times:[tr.times[0], tr.times[tr.times.length-1]], v0: Array.from(tr.values.slice(0,4)).map(x=>+x.toFixed(3)), vN: Array.from(tr.values.slice(-4)).map(x=>+x.toFixed(3)) }; },
-  tracks: () => { const a = currentClip; if(!a) return null; const c = a.getClip ? a.getClip() : a; const tr = c.tracks || []; return {n:tr.length, d:+(c.duration||0).toFixed(3), ts: tr.slice(0,2).map(t=>({n:t.name, k:t.times.length}))}; } };
+  tracks: () => { const a = currentClip; if(!a) return null; const c = a.getClip ? a.getClip() : a; const tr = c.tracks || []; return {n:tr.length, d:+(c.duration||0).toFixed(3), ts: tr.slice(0,2).map(t=>({n:t.name, k:t.times.length}))}; },
+  bridge: () => !!bridge(),
+  mirror: () => MIRROR ? {chunks:MIRROR.chunks.length, total:MIRROR.total, base:MIRROR.base, chunkMB:+(MIRROR.total/1048576).toFixed(1)} : null,
+  srcs: (n) => SRC_STATS.slice(-(n || 10)),
+  box: () => { if(!model) return null; model.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(model); const s = b.getSize(new THREE.Vector3()); return {x:+s.x.toFixed(2), y:+s.y.toFixed(2), z:+s.z.toFixed(2)}; } };
 
 async function applyAnim(rel){
   if(!rel || !model) return;
