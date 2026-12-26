@@ -12,7 +12,7 @@
   *{box-sizing:border-box}
   html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);
     font:13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans CJK SC",sans-serif}
-  #app{display:flex;height:100%;overflow:hidden}
+  #app{display:flex;height:100%;overflow:hidden;position:relative}
   #side{width:340px;min-width:300px;background:var(--panel);border-right:1px solid var(--line);
     display:flex;flex-direction:column;overflow:hidden;
     transition:width .18s ease,min-width .18s ease,border-right-color .18s ease}
@@ -68,9 +68,31 @@
   .tex select{width:100%;background:var(--panel);color:var(--fg);border:1px solid var(--line);
     border-radius:5px;padding:4px;font-size:11px}
   .tex .sc{font-size:10px;color:var(--dim)}
-  #ld{position:absolute;inset:0;display:none;place-items:center;background:rgba(21,23,27,.7);
-    z-index:9;font-size:13px;color:var(--dim)}
-  #ld.on{display:grid}
+  /* 加载信息不再居中遮挡：仅作隐藏载体，供脚本/自测读取 */
+  #ld{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);
+    white-space:nowrap;pointer-events:none;opacity:0}
+  #bar #btnSt{display:inline-flex;align-items:center;gap:0}
+  #stDot{width:7px;height:7px;border-radius:50%;background:#5a6270;display:inline-block;margin-right:5px}
+  #btnSt.busy #stDot{background:var(--acc);animation:stPulse 1s ease-in-out infinite}
+  @keyframes stPulse{0%,100%{opacity:1}50%{opacity:.25}}
+  #stPop{position:fixed;right:12px;bottom:66px;width:min(340px,calc(100vw - 24px));max-height:42vh;
+    overflow:auto;background:rgba(21,23,27,.95);border:1px solid var(--line);border-radius:8px;
+    padding:9px 10px;z-index:45;box-shadow:0 10px 26px rgba(0,0,0,.45)}
+  #stPop[hidden]{display:none}
+  #stPop .sh{font-size:11px;color:var(--dim);margin-bottom:5px}
+  #stNow{font-size:12px;color:var(--fg);word-break:break-all}
+  #stNow.busy{color:var(--acc)}
+  #stLog{font:11px/1.55 ui-monospace,Menlo,monospace;color:var(--dim);margin-top:7px;
+    padding-top:7px;border-top:1px solid var(--line);white-space:pre-wrap;word-break:break-all}
+  /* 窄屏：侧栏改为覆盖层，默认收起，避免挤占/遮挡模型画面 */
+  @media (max-width:700px){
+    #side{position:absolute;left:0;top:0;bottom:0;z-index:40;width:300px;min-width:0;
+      box-shadow:8px 0 22px rgba(0,0,0,.5)}
+    body.side-folded #side{width:0;box-shadow:none}
+    #btnUnfold{left:12px;top:12px;z-index:41}
+    #hud{left:56px;right:12px}
+    #stPop{max-height:46vh}
+  }
   a{color:var(--acc)}
 </style>
 </head>
@@ -123,8 +145,14 @@
       <button id="btnWire">线框</button>
       <button id="btnReset">重置视角</button>
       <button id="btnShot">截图</button>
+      <button id="btnSt" type="button" aria-expanded="false" title="查看加载状态"><span id="stDot"></span>状态</button>
     </div>
-    <div id="ld">加载模型…</div>
+    <div id="stPop" hidden>
+      <div class="sh">加载状态（点“状态”关闭）</div>
+      <div id="stNow">— 无进行中的加载 —</div>
+      <div id="stLog"></div>
+    </div>
+    <div id="ld" hidden>加载模型…</div>
   </main>
 </div>
 
@@ -178,8 +206,37 @@ let model = null, mixer = null, clipCache = new Map(), currentClip = null, playi
 
 let matSlots = [], texIndex = [], texMap = {}, baseUrl = '';
 
-const ld = $('#ld');
-const setLoad = t => { ld.textContent = t; ld.classList.toggle('on', !!t); };
+// 加载信息写入右下“状态”浮窗，不再作居中遮罩，不阻挡画面与操作
+const ld = $('#ld'), stNow = $('#stNow'), stLog = $('#stLog'), btnSt = $('#btnSt'), stPop = $('#stPop');
+const stLines = [];
+function setStPop(open){
+  stPop.hidden = !open;
+  btnSt.setAttribute('aria-expanded', open ? 'true' : 'false');
+  if(open){
+    const bh = $('#bar').getBoundingClientRect().height || 44;
+    stPop.style.bottom = (bh + 22) + 'px';
+    stLog.scrollTop = 0;
+  }
+}
+btnSt.onclick = e => { e.stopPropagation(); setStPop(stPop.hidden); };
+stPop.onclick = e => e.stopPropagation();
+addEventListener('click', () => { if(!stPop.hidden) setStPop(false); });
+addEventListener('keydown', e => { if(e.key === 'Escape' && !stPop.hidden) setStPop(false); });
+function pushLog(t){
+  const last = stLines[stLines.length - 1];
+  if(last && last.slice(0, 12) === t.slice(0, 12)) stLines[stLines.length - 1] = t;
+  else stLines.push(t);
+  if(stLines.length > 40) stLines.shift();
+  stLog.textContent = stLines.slice().reverse().join('\n');
+}
+const setLoad = t => {
+  const s = t || '';
+  ld.textContent = s;
+  stNow.textContent = s || '— 无进行中的加载 —';
+  stNow.classList.toggle('busy', !!s);
+  btnSt.classList.toggle('busy', !!s);
+  if(s) pushLog(s);
+};
 
 // ---------- manifest ----------
 let MF = null;
@@ -240,6 +297,7 @@ async function selectMesh(m){
   document.querySelectorAll('#listMesh .row').forEach(e =>
     e.classList.toggle('on', e.dataset.out === m.out));
   history.replaceState(null,'','?m=' + encodeURIComponent(m.out));
+  if(isNarrow()) setFold(true); // 窄屏：选完模型即收起侧栏，露出画面
   setLoad('加载 ' + m.title + ' …');
   if(mixer){ mixer.stopAllAction(); mixer = null; }
   if(model){ scene.remove(model); disposeTree(model); model = null; }
@@ -600,6 +658,8 @@ function emprAlignClip(clip, bind, fps){
 window.__empr = { get model(){return model;}, get mixer(){return mixer;}, get bind(){return bindPose;},
   align: emprAlignClip, capture: emprCaptureBind, clip: () => currentClip, sel: () => curMesh,
   ready: () => !!model,
+  loadText: () => ld.textContent,
+  stOpen: () => !stPop.hidden,
   bbox: () => { if(!model) return null; model.updateMatrixWorld(true);
     const b = new THREE.Box3().setFromObject(model); const s = b.getSize(new THREE.Vector3());
     return {x:+s.x.toFixed(2), y:+s.y.toFixed(2), z:+s.z.toFixed(2)}; },
@@ -847,7 +907,12 @@ addEventListener('keydown', e => {
   if(e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
   if(e.key === 'b' || e.key === 'B' || e.key === '\\'){ setFold(!document.body.classList.contains('side-folded')); }
 });
-try{ if(localStorage.getItem('sideFold') === '1') setFold(true); }catch(e){}
+const narrowMQ = matchMedia('(max-width:700px)');
+function isNarrow(){ return narrowMQ.matches; }
+try{
+  const saved = localStorage.getItem('sideFold');
+  setFold(saved === null ? isNarrow() : saved === '1');
+}catch(e){ setFold(isNarrow()); }
 
 resize();
 boot().catch(e => { setLoad('索引加载失败: ' + e.message); });
