@@ -1,10 +1,12 @@
 // ==UserScript==
 // @name         empr 加速桥 · AtomGit 直链
 // @namespace    https://ytpdre.github.io/empr/
-// @version      1.0.0
+// @version      1.0.1
 // @description  让 empr GLB 浏览器通过 AtomGit 镜像以 HTTP Range 高速取流；AtomGit 直链无 CORS，本脚本用 GM_xmlhttpRequest 绕过并校验长度。
 // @author       marvis
 // @match        https://ytpdre.github.io/empr/*
+// @match        https://*.atomgit.net/motion/*
+// @match        https://*.atomgit.net/*
 // @match        https://atomgit.com/aztcd/motion/pages/empr*
 // @grant        GM_xmlhttpRequest
 // @grant        unsafeWindow
